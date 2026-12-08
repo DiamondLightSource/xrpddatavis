@@ -124,5 +124,46 @@ def build(frontend_dir: Path, install: bool):
     click.echo("Frontend built")
 
 
+# examples/ only exists in a source checkout (it isn't shipped in the wheel)
+DEFAULT_DEMO_SCRIPT = Path(__file__).resolve().parents[2] / "examples" / "feed_demo.py"
+
+
+@main.command(name="plot_demo")
+@click.option(
+    "--demo-script",
+    type=click.Path(path_type=Path, dir_okay=False),
+    default=DEFAULT_DEMO_SCRIPT,
+    show_default=True,
+    help="Path to the demo feed script",
+)
+@click.pass_context
+def plot_demo(ctx: click.Context, demo_script: Path):
+    """Post made-up demo scans (examples/feed_demo.py) to a running server."""
+
+    import runpy
+
+    if not demo_script.is_file():
+        raise click.ClickException(
+            f"No demo script at {demo_script} - plot_demo needs a source checkout, "
+            "or pass --demo-script"
+        )
+
+    config = ctx.obj["config"]
+    # a server bound to every interface is still reached via localhost
+    host = "localhost" if config.server.host == "0.0.0.0" else config.server.host
+    url = f"http://{host}:{config.server.port}"
+
+    demo = runpy.run_path(str(demo_script))
+    demo["post_scans"](
+        url=url,
+        count=3,
+        data_types=demo["DATA_TYPES"],
+        points=1500,
+        start_filenumber=1,
+        instrument_session="cm12345-1",
+        interval=0.0,
+    )
+
+
 if __name__ == "__main__":
     main()

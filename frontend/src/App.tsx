@@ -1,5 +1,14 @@
-import { useMemo, useState } from "react";
-import { Alert, Box, Divider, Snackbar, Stack, Typography } from "@mui/material";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Box,
+  Checkbox,
+  Divider,
+  FormControlLabel,
+  Snackbar,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 import { ColourSchemeButton, Logo, Navbar, User } from "@diamondlightsource/sci-react-ui";
 import { api, ApiError } from "./api/client";
@@ -60,6 +69,24 @@ export default function App() {
   const [options, setOptions] = usePersistentState<ChartOptions>("opts", DEFAULT_OPTIONS);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDeleteSelected, setConfirmDeleteSelected] = useState(false);
+  const [autoPlotLatest, setAutoPlotLatest] = usePersistentState<boolean>("autoPlotLatest", false);
+
+  // With auto-plot on, tick each newly received plot as it arrives (and the
+  // current newest when it is switched on). The first id seen on load is
+  // left to useSelection, so a reload doesn't re-tick something cleared.
+  const lastNewest = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = lastNewest.current;
+    lastNewest.current = newestId;
+    if (autoPlotLatest && newestId !== null && previous !== null && newestId !== previous) {
+      selectMany([newestId]);
+    }
+  }, [newestId, autoPlotLatest, selectMany]);
+  const handleAutoPlotChange = (on: boolean) => {
+    setAutoPlotLatest(on);
+    if (on && newestId !== null) selectMany([newestId]);
+  };
   const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(null);
 
   const sidebar = useResizableWidth(440, 340, 720);
@@ -118,6 +145,16 @@ export default function App() {
     void withErrorToast(() => api.edit(id, { colour_index: colourIndex % 8 }), "Colour change");
   const handleRename = (id: string, name: string) =>
     void withErrorToast(() => api.edit(id, { name }), "Rename");
+
+  const handleDeleteSelected = () => {
+    setConfirmDeleteSelected(false);
+    const ids = selectedSummaries.map((p) => p.id);
+    void withErrorToast(async () => {
+      const results = await Promise.allSettled(ids.map((id) => api.remove(id)));
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed) throw new ApiError(`${failed} of ${ids.length} could not be removed`);
+    }, "Remove selected");
+  };
 
   const handleClearServer = () => {
     setConfirmClear(false);
@@ -233,17 +270,31 @@ export default function App() {
               onUpload={() => setUploadOpen(true)}
               onClearServer={() => setConfirmClear(true)}
               canClearServer={plots.length > 0}
+              selectedCount={selectedSummaries.length}
+              onDeleteSelected={() => setConfirmDeleteSelected(true)}
             />
             <Facets
               typeOptions={facets.typeOptions}
               dataTypes={facets.dataTypes}
               onTypesChange={facets.setTypes}
-              filenumberOptions={facets.filenumberOptions}
-              filenumbers={facets.filenumbers}
-              onFilenumbersChange={facets.setFilenumbers}
+              filenumberQuery={facets.filenumberQuery}
+              filenumberQueryValid={facets.filenumberQueryValid}
+              onFilenumberQueryChange={facets.setFilenumberQuery}
               statusOptions={facets.statusOptions}
               status={facets.status}
               onStatusChange={facets.setStatus}
+            />
+            <FormControlLabel
+              sx={{ ml: -0.5 }}
+              control={
+                <Checkbox
+                  size="small"
+                  sx={{ p: 0.5 }}
+                  checked={autoPlotLatest}
+                  onChange={(e) => handleAutoPlotChange(e.target.checked)}
+                />
+              }
+              label={<Typography variant="body2">Auto-plot latest</Typography>}
             />
           </Stack>
 
@@ -345,6 +396,18 @@ export default function App() {
         onCancel={() => setConfirmClear(false)}
       >
         This removes every plot from the server for everyone, including pinned plots. It can't be undone.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmDeleteSelected}
+        title={`Remove ${selectedSummaries.length} selected plot${selectedSummaries.length === 1 ? "" : "s"}?`}
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleDeleteSelected}
+        onCancel={() => setConfirmDeleteSelected(false)}
+      >
+        This deletes the selected plots from the server for everyone
+        {selectedSummaries.some((p) => p.pinned) ? ", including pinned ones" : ""}. It can't be undone.
       </ConfirmDialog>
 
       <Snackbar

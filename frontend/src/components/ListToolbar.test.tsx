@@ -11,6 +11,8 @@ function setup(overrides: Partial<React.ComponentProps<typeof ListToolbar>> = {}
     onUpload: vi.fn(),
     onClearServer: vi.fn(),
     canClearServer: true,
+    selectedCount: 0,
+    onDeleteSelected: vi.fn(),
     ...overrides,
   };
   renderWithTheme(<ListToolbar {...props} />);
@@ -48,5 +50,18 @@ describe("ListToolbar", () => {
     setup({ canClearServer: false });
     await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
     expect(screen.getByRole("menuitem", { name: /Delete all plots/ })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers to remove the selected plots from the menu", async () => {
+    const props = setup({ selectedCount: 3 });
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Remove 3 selected plots/ }));
+    expect(props.onDeleteSelected).toHaveBeenCalled();
+  });
+
+  it("disables remove-selected with nothing selected", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    expect(screen.getByRole("menuitem", { name: /Remove selected plots/ })).toHaveAttribute("aria-disabled", "true");
   });
 });

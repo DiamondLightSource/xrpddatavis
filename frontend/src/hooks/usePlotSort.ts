@@ -14,8 +14,8 @@ export const SORT_OPTIONS = [
   { value: "name-desc", label: "Name Z–A" },
   { value: "points-desc", label: "Most points" },
   { value: "points-asc", label: "Fewest points" },
-  { value: "file-asc", label: "File # low–high" },
-  { value: "file-desc", label: "File # high–low" },
+  { value: "file-asc", label: "Scan # low–high" },
+  { value: "file-desc", label: "Scan # high–low" },
 ] as const satisfies readonly SortOption[];
 
 export type SortOrder = (typeof SORT_OPTIONS)[number]["value"];

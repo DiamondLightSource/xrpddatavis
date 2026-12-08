@@ -1,16 +1,11 @@
 import { useEffect, useMemo } from "react";
 import type { PlotSummary } from "../api/types";
 import { usePersistentState } from "./usePersistentState";
+import { parseFilenumberQuery } from "../filenumberQuery";
 
 export const UNTYPED = "__untyped__";
 
 export interface TypeOption {
-  value: string;
-  label: string;
-  count: number;
-}
-
-export interface FilenumberOption {
   value: string;
   label: string;
   count: number;
@@ -32,18 +27,16 @@ export interface StatusOption {
 }
 
 /**
- * Type and file-number filters for the sidebar, computed from whatever
- * plots are actually live - an option only exists while at least one plot
- * needs it. Both are multi-select; an empty selection means "all". File
- * numbers are scoped to the selected types, so changing type shows only the
- * file numbers relevant to it - a file number that is still offered stays
- * selected, so "file 1" can be combined with any type. The status filter
- * (pinned, errors, fit) is single-choice and narrows what the other two
- * have already left.
+ * Type and file-number filters for the sidebar. Type options are computed
+ * from whatever plots are actually live - an option only exists while at
+ * least one plot needs it - and are multi-select; an empty selection means
+ * "all". File numbers are a free-text search accepting numbers and ranges
+ * (see parseFilenumberQuery). The status filter (pinned, errors, fit) is
+ * single-choice and narrows what the other two have already left.
  */
 export function useFacets(plots: PlotSummary[]) {
   const [dataTypes, setDataTypes] = usePersistentState<string[]>("facetDataTypes", []);
-  const [filenumbers, setFilenumbers] = usePersistentState<string[]>("facetFilenumbers", []);
+  const [filenumberQuery, setFilenumberQuery] = usePersistentState<string>("facetFilenumberQuery", "");
   const [status, setStatus] = usePersistentState<string>("facetStatus", ALL_STATUS);
 
   const typeOptions = useMemo<TypeOption[]>(() => {
@@ -68,38 +61,19 @@ export function useFacets(plots: PlotSummary[]) {
     [plots, dataTypes],
   );
 
-  const filenumberOptions = useMemo<FilenumberOption[]>(() => {
-    const counts = new Map<number, number>();
-    for (const plot of byType) {
-      if (plot.filenumber !== null) counts.set(plot.filenumber, (counts.get(plot.filenumber) ?? 0) + 1);
-    }
-    return [...counts.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([number, count]) => ({ value: String(number), label: `#${number}`, count }));
-  }, [byType]);
-
-  // drop selected values that are no longer offered (e.g. that plot
-  // expired, or changing type changed which file numbers apply)
+  // drop selected types that are no longer offered (e.g. that plot expired)
   useEffect(() => {
     const offered = new Set(typeOptions.map((o) => o.value));
     if (dataTypes.some((v) => !offered.has(v))) setDataTypes(dataTypes.filter((v) => offered.has(v)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeOptions]);
 
-  useEffect(() => {
-    const offered = new Set(filenumberOptions.map((o) => o.value));
-    if (filenumbers.some((v) => !offered.has(v))) {
-      setFilenumbers(filenumbers.filter((v) => offered.has(v)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filenumberOptions]);
+  const parsedFilenumbers = useMemo(() => parseFilenumberQuery(filenumberQuery), [filenumberQuery]);
 
   const byFilenumber = useMemo(
     () =>
-      filenumbers.length === 0
-        ? byType
-        : byType.filter((p) => filenumbers.includes(String(p.filenumber))),
-    [byType, filenumbers],
+      parsedFilenumbers.match === null ? byType : byType.filter((p) => parsedFilenumbers.match!(p.filenumber)),
+    [byType, parsedFilenumbers],
   );
 
   const statusOptions = useMemo<StatusOption[]>(() => {
@@ -123,22 +97,22 @@ export function useFacets(plots: PlotSummary[]) {
 
   const reset = () => {
     setDataTypes([]);
-    setFilenumbers([]);
+    setFilenumberQuery("");
     setStatus(ALL_STATUS);
   };
 
   return {
     dataTypes,
     setTypes: setDataTypes,
-    filenumbers,
-    setFilenumbers,
+    filenumberQuery,
+    setFilenumberQuery,
+    filenumberQueryValid: parsedFilenumbers.valid,
     status,
     setStatus,
     typeOptions,
-    filenumberOptions,
     statusOptions,
     visible,
     reset,
-    isActive: dataTypes.length > 0 || filenumbers.length > 0 || status !== ALL_STATUS,
+    isActive: dataTypes.length > 0 || filenumberQuery.trim() !== "" || status !== ALL_STATUS,
   };
 }

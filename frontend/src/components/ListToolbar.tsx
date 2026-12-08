@@ -11,7 +11,7 @@ import {
   TextField,
   Tooltip,
 } from "@mui/material";
-import { MoreVertical, Search, Trash2, Upload, X } from "lucide-react";
+import { ListX, MoreVertical, Search, Trash2, Upload, X } from "lucide-react";
 import { ICON_SM, ICON_XS } from "../iconSizes";
 
 interface ListToolbarProps {
@@ -20,6 +20,8 @@ interface ListToolbarProps {
   onUpload: () => void;
   onClearServer: () => void;
   canClearServer: boolean;
+  selectedCount: number;
+  onDeleteSelected: () => void;
 }
 
 /** Search plus the list-level actions. Upload is the one routine action and
@@ -31,6 +33,8 @@ export function ListToolbar({
   onUpload,
   onClearServer,
   canClearServer,
+  selectedCount,
+  onDeleteSelected,
 }: ListToolbarProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
@@ -88,6 +92,21 @@ export function ListToolbar({
         </IconButton>
       </Tooltip>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={close}>
+        <MenuItem
+          disabled={selectedCount === 0}
+          onClick={() => {
+            close();
+            onDeleteSelected();
+          }}
+          sx={{ color: "error.main" }}
+        >
+          <ListItemIcon sx={{ color: "inherit" }}>
+            <ListX {...ICON_SM} />
+          </ListItemIcon>
+          <ListItemText>
+            {selectedCount > 0 ? `Remove ${selectedCount} selected plot${selectedCount === 1 ? "" : "s"}…` : "Remove selected plots…"}
+          </ListItemText>
+        </MenuItem>
         <MenuItem
           disabled={!canClearServer}
           onClick={() => {
