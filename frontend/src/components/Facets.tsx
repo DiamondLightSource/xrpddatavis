@@ -1,5 +1,5 @@
 import { Checkbox, ListItemText, MenuItem, Stack, TextField, Typography } from "@mui/material";
-import type { FilenumberOption, StatusOption, TypeOption } from "../hooks/useFacets";
+import type { StatusOption, TypeOption } from "../hooks/useFacets";
 
 interface FacetSelectProps<T extends { value: string; label: string; count: number }> {
   label: string;
@@ -111,23 +111,23 @@ interface FacetsProps {
   typeOptions: TypeOption[];
   dataTypes: string[];
   onTypesChange: (value: string[]) => void;
-  filenumberOptions: FilenumberOption[];
-  filenumbers: string[];
-  onFilenumbersChange: (value: string[]) => void;
+  filenumberQuery: string;
+  filenumberQueryValid: boolean;
+  onFilenumberQueryChange: (value: string) => void;
   statusOptions: StatusOption[];
   status: string;
   onStatusChange: (value: string) => void;
 }
 
-/** Type and file-number filters as multi-select dropdowns, plus a
- * single-choice status filter, all on one row. */
+/** Type filter as a multi-select dropdown, a file-number search that
+ * accepts ranges, and a single-choice status filter, all on one row. */
 export function Facets({
   typeOptions,
   dataTypes,
   onTypesChange,
-  filenumberOptions,
-  filenumbers,
-  onFilenumbersChange,
+  filenumberQuery,
+  filenumberQueryValid,
+  onFilenumberQueryChange,
   statusOptions,
   status,
   onStatusChange,
@@ -142,13 +142,25 @@ export function Facets({
         onChange={onTypesChange}
         ariaLabel="Filter by data type"
       />
-      <FacetSelect
-        label="File #"
-        allLabel="All"
-        options={filenumberOptions}
-        value={filenumbers}
-        onChange={onFilenumbersChange}
-        ariaLabel="Filter by file number"
+      <TextField
+        size="small"
+        type="search"
+        label="Scan #"
+        placeholder="e.g. 3-8, 12, 20-"
+        value={filenumberQuery}
+        onChange={(e) => onFilenumberQueryChange(e.target.value)}
+        error={!filenumberQueryValid}
+        sx={{ flex: 1, minWidth: 0 }}
+        slotProps={{
+          inputLabel: { shrink: true },
+          htmlInput: {
+            "aria-label": "Filter by scan number",
+            "aria-invalid": !filenumberQueryValid,
+            title: filenumberQueryValid
+              ? "Scan numbers or ranges: 5, 3-8, 10- (and up), -4 (up to)"
+              : "Use numbers or ranges such as 5, 3-8, 10- or -4",
+          },
+        }}
       />
       <StatusSelect options={statusOptions} value={status} onChange={onStatusChange} />
     </Stack>

@@ -265,7 +265,7 @@ export function UploadDialog({ open, onClose, onSubmit }: UploadDialogProps) {
               renderInput={(params) => <TextField {...params} label="Data type" size="small" placeholder="optional" />}
             />
             <TextField
-              label="File #"
+              label="Scan #"
               size="small"
               type="number"
               placeholder="optional"

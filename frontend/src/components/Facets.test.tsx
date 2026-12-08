@@ -9,10 +9,6 @@ const typeOptions = [
   { value: "gr", label: "GR", count: 1 },
   { value: "pxrd", label: "PXRD", count: 2 },
 ];
-const filenumberOptions = [
-  { value: "1", label: "#1", count: 2 },
-  { value: "2", label: "#2", count: 1 },
-];
 const statusOptions = [
   { value: "all", label: "All", count: 3 },
   { value: "pinned", label: "Pinned", count: 1 },
@@ -22,34 +18,34 @@ const letters = ["a", "b", "c", "d"].map((v) => ({ value: v, label: v.toUpperCas
 
 function setup(props: Partial<ComponentProps<typeof Facets>> = {}) {
   const onTypesChange = vi.fn();
-  const onFilenumbersChange = vi.fn();
+  const onFilenumberQueryChange = vi.fn();
   const onStatusChange = vi.fn();
   renderWithTheme(
     <Facets
       typeOptions={typeOptions}
       dataTypes={[]}
       onTypesChange={onTypesChange}
-      filenumberOptions={filenumberOptions}
-      filenumbers={[]}
-      onFilenumbersChange={onFilenumbersChange}
+      filenumberQuery=""
+      filenumberQueryValid
+      onFilenumberQueryChange={onFilenumberQueryChange}
       statusOptions={statusOptions}
       status="all"
       onStatusChange={onStatusChange}
       {...props}
     />,
   );
-  return { onTypesChange, onFilenumbersChange, onStatusChange };
+  return { onTypesChange, onFilenumberQueryChange, onStatusChange };
 }
 
 const typeSelect = () => screen.getByRole("combobox", { name: /Filter by data type/ });
 const statusSelect = () => screen.getByRole("combobox", { name: "Show" });
-const fileSelect = () => screen.getByRole("combobox", { name: /Filter by file number/ });
+const fileSearch = () => screen.getByRole("searchbox", { name: /Filter by scan number/ });
 
 describe("Facets", () => {
   it("shows All while nothing is selected", () => {
     setup();
     expect(typeSelect()).toHaveTextContent("All");
-    expect(fileSelect()).toHaveTextContent("All");
+    expect(fileSearch()).toHaveValue("");
   });
 
   it("lists the options with counts and ticked state", async () => {
@@ -73,13 +69,17 @@ describe("Facets", () => {
     expect(onTypesChange).toHaveBeenLastCalledWith([]);
   });
 
-  it("reports file number picks separately from type picks", async () => {
-    const { onTypesChange, onFilenumbersChange } = setup();
-    await userEvent.click(fileSelect());
-    await userEvent.click(screen.getByRole("option", { name: /#2/ }));
+  it("reports the file number search text", async () => {
+    const { onTypesChange, onFilenumberQueryChange } = setup();
+    await userEvent.type(fileSearch(), "3");
 
-    expect(onFilenumbersChange).toHaveBeenCalledWith(["2"]);
+    expect(onFilenumberQueryChange).toHaveBeenCalledWith("3");
     expect(onTypesChange).not.toHaveBeenCalled();
+  });
+
+  it("marks an unreadable file number search as invalid", () => {
+    setup({ filenumberQuery: "x", filenumberQueryValid: false });
+    expect(fileSearch()).toHaveAttribute("aria-invalid", "true");
   });
 
   it("accepts a plain string value, as a browser autofill would send", () => {
@@ -105,17 +105,15 @@ describe("Facets", () => {
   });
 
   it("stays in the row, disabled, with a dash when there is nothing to choose", () => {
-    setup({ typeOptions: [], filenumberOptions: [] });
+    setup({ typeOptions: [] });
     expect(typeSelect()).toHaveAttribute("aria-disabled", "true");
     expect(typeSelect()).toHaveTextContent("–");
-    expect(fileSelect()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows a lone option as the value, disabled", () => {
-    setup({ filenumberOptions: [{ value: "7", label: "#7", count: 3 }] });
-    expect(fileSelect()).toHaveAttribute("aria-disabled", "true");
-    expect(fileSelect()).toHaveTextContent("#7");
-    expect(typeSelect()).not.toHaveAttribute("aria-disabled", "true");
+    setup({ typeOptions: [{ value: "gr", label: "GR", count: 3 }] });
+    expect(typeSelect()).toHaveAttribute("aria-disabled", "true");
+    expect(typeSelect()).toHaveTextContent("GR");
   });
 
   it("picks one status at a time, with counts in the menu", async () => {

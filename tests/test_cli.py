@@ -7,7 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from xrpddatavis import __version__
-from xrpddatavis.__main__ import DEFAULT_FRONTEND_DIR, main
+from xrpddatavis.__main__ import DEFAULT_DEMO_SCRIPT, DEFAULT_FRONTEND_DIR, main
 
 
 def test_cli_version():
@@ -125,3 +125,41 @@ def test_serve_host_and_port_overrides(uvicorn_calls):
 
 def test_no_subcommand_says_so():
     assert "Please invoke subcommand!" in CliRunner().invoke(main, []).output
+
+
+def test_plot_demo_default_script_is_source_checkout():
+    assert DEFAULT_DEMO_SCRIPT.is_file()
+
+
+def test_plot_demo_posts_scans_to_configured_server(tmp_path, monkeypatch):
+    import runpy
+
+    script = tmp_path / "demo.py"
+    script.touch()
+    calls: list[dict] = []
+    monkeypatch.setattr(
+        runpy,
+        "run_path",
+        lambda path: {
+            "DATA_TYPES": ["pxrd"],
+            "post_scans": lambda **kw: calls.append(kw),
+        },
+    )
+    monkeypatch.delenv("CONFIG_PATH", raising=False)
+
+    result = CliRunner().invoke(
+        main, ["--port", "9001", "plot_demo", "--demo-script", str(script)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+    assert calls[0]["url"] == "http://localhost:9001"
+    assert calls[0]["data_types"] == ["pxrd"]
+
+
+def test_plot_demo_missing_script(tmp_path):
+    result = CliRunner().invoke(
+        main, ["plot_demo", "--demo-script", str(tmp_path / "nope.py")]
+    )
+    assert result.exit_code != 0
+    assert "No demo script" in result.output

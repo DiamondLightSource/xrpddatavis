@@ -38,7 +38,7 @@ describe("UploadDialog", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("scan_42");
 
     await userEvent.type(screen.getByRole("combobox", { name: "Data type" }), "pxrd");
-    await userEvent.type(screen.getByRole("spinbutton", { name: "File #" }), "42");
+    await userEvent.type(screen.getByRole("spinbutton", { name: "Scan #" }), "42");
     await userEvent.click(plotIt());
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());

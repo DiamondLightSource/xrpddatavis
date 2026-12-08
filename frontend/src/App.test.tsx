@@ -100,7 +100,7 @@ describe("App", () => {
   it("filters by search text and facets, then resets", async () => {
     await renderApp();
 
-    await userEvent.type(screen.getByRole("searchbox"), "alpha");
+    await userEvent.type(screen.getByRole("searchbox", { name: /Filter plots by name/ }), "alpha");
     expect(status()).toHaveTextContent("1 of 2 plots · 1 selected (1 hidden)");
     expect(screen.queryByText("Beta")).not.toBeInTheDocument();
 
@@ -223,5 +223,84 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "" }));
     await userEvent.click(within(screen.getByRole("listbox")).getByText("cm1-2"));
     expect(status()).toHaveTextContent("1 of 2 plots");
+  });
+
+  it("filters by a file number range", async () => {
+    vi.mocked(api.liveplots).mockResolvedValue({
+      plots: [{ ...plots[0], filenumber: 3 }, { ...plots[1], filenumber: 9 }],
+      max_plots: 10,
+      ttl_seconds: 3600,
+      revision: 1,
+    });
+    await renderApp();
+    await userEvent.type(screen.getByRole("searchbox", { name: /Filter by scan number/ }), "1-5");
+    expect(status()).toHaveTextContent("1 of 2 plots");
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+  });
+
+  it("groups plots sharing a file number and toggles them together", async () => {
+    vi.mocked(api.liveplots).mockResolvedValue({
+      plots: [{ ...plots[0], filenumber: 4 }, { ...plots[1], filenumber: 4 }],
+      max_plots: 10,
+      ttl_seconds: 3600,
+      revision: 1,
+    });
+    renderWithTheme(<App />);
+    const group = await screen.findByRole("checkbox", { name: "Show all plots in scan #4" });
+    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
+
+    await waitFor(() => expect(status()).toHaveTextContent("1 selected"));
+    await userEvent.click(group);
+    expect(status()).toHaveTextContent("2 selected");
+    await userEvent.click(group);
+    expect(status()).toHaveTextContent("0 selected");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show individual plots in scan #4" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show Alpha" }));
+    expect(status()).toHaveTextContent("1 selected");
+    expect(group).toHaveAttribute("data-indeterminate", "true");
+  });
+
+  it("removes the selected plots after confirming", async () => {
+    await renderApp();
+    await userEvent.click(selection());
+    await userEvent.click(selection());
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Remove 2 selected plots/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.remove).toHaveBeenCalledTimes(2));
+    expect(api.remove).toHaveBeenCalledWith("a");
+    expect(api.remove).toHaveBeenCalledWith("b");
+  });
+
+  it("auto-plots the newest plot as it arrives when switched on", async () => {
+    await renderApp();
+    const auto = screen.getByRole("checkbox", { name: "Auto-plot latest" });
+    await userEvent.click(auto);
+    expect(auto).toBeChecked();
+
+    vi.mocked(api.liveplots).mockResolvedValue({
+      plots: [...plots, summary("c", { name: "Gamma", created_at: "2026-01-01T00:10:00Z" })],
+      max_plots: 10,
+      ttl_seconds: 3600,
+      revision: 2,
+    });
+    // any action refreshes the list
+    await userEvent.click(screen.getByRole("button", { name: "Pin Alpha" }));
+    await screen.findByText("Gamma");
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Show Gamma" })).toBeChecked());
+  });
+
+  it("leaves new plots unticked with auto-plot off", async () => {
+    await renderApp();
+    vi.mocked(api.liveplots).mockResolvedValue({
+      plots: [...plots, summary("c", { name: "Gamma", created_at: "2026-01-01T00:10:00Z" })],
+      max_plots: 10,
+      ttl_seconds: 3600,
+      revision: 2,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Pin Alpha" }));
+    await screen.findByText("Gamma");
+    expect(screen.getByRole("checkbox", { name: "Show Gamma" })).not.toBeChecked();
   });
 });

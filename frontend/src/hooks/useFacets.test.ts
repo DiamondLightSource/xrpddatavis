@@ -16,7 +16,6 @@ describe("useFacets", () => {
   it("offers no facets without plots", () => {
     const { result } = renderHook(() => useFacets([]));
     expect(result.current.typeOptions).toEqual([]);
-    expect(result.current.filenumberOptions).toEqual([]);
     expect(result.current.isActive).toBe(false);
   });
 
@@ -27,21 +26,12 @@ describe("useFacets", () => {
       { value: "pxrd", label: "PXRD", count: 2 },
       { value: UNTYPED, label: "Untyped", count: 1 },
     ]);
-    expect(result.current.filenumberOptions).toEqual([
-      { value: "1", label: "#1", count: 2 },
-      { value: "2", label: "#2", count: 1 },
-    ]);
-  });
-
-  it("offers a single file number rather than hiding it", () => {
-    const { result } = renderHook(() => useFacets([summary("a", { filenumber: 7 })]));
-    expect(result.current.filenumberOptions).toEqual([{ value: "7", label: "#7", count: 1 }]);
   });
 
   it("shows everything while nothing is selected", () => {
     const { result } = renderHook(() => useFacets(plots));
     expect(result.current.dataTypes).toEqual([]);
-    expect(result.current.filenumbers).toEqual([]);
+    expect(result.current.filenumberQuery).toBe("");
     expect(ids(result.current.visible)).toEqual(["a", "b", "c", "d"]);
   });
 
@@ -59,46 +49,31 @@ describe("useFacets", () => {
     expect(ids(result.current.visible)).toEqual(["c", "d"]);
   });
 
-  it("filters by several file numbers at once", () => {
+  it("filters by file numbers and ranges", () => {
     const { result } = renderHook(() => useFacets(plots));
 
-    act(() => result.current.setFilenumbers(["2"]));
+    act(() => result.current.setFilenumberQuery("2"));
     expect(ids(result.current.visible)).toEqual(["b"]);
-
-    act(() => result.current.setFilenumbers(["1", "2"]));
-    expect(ids(result.current.visible)).toEqual(["a", "b", "c"]);
     expect(result.current.isActive).toBe(true);
+
+    act(() => result.current.setFilenumberQuery("1-2"));
+    expect(ids(result.current.visible)).toEqual(["a", "b", "c"]);
+
+    act(() => result.current.setFilenumberQuery("2-"));
+    expect(ids(result.current.visible)).toEqual(["b"]);
   });
 
-  it("scopes file numbers to the selected types", () => {
-    const list = [...plots, summary("e", { data_type: "gr", filenumber: 3 })];
-    const { result } = renderHook(() => useFacets(list));
-
-    act(() => result.current.setTypes(["pxrd"]));
-    expect(result.current.filenumberOptions.map((o) => o.value)).toEqual(["1", "2"]);
-
-    act(() => result.current.setTypes(["gr"]));
-    expect(result.current.filenumberOptions.map((o) => o.value)).toEqual(["1", "3"]);
-  });
-
-  it("keeps a selected file number across a type change while it is still offered", () => {
+  it("shows nothing and flags an unreadable file number search", () => {
     const { result } = renderHook(() => useFacets(plots));
-    act(() => result.current.setTypes(["pxrd"]));
-    act(() => result.current.setFilenumbers(["1"]));
-
-    act(() => result.current.setTypes(["gr"]));
-
-    expect(result.current.filenumbers).toEqual(["1"]);
-    expect(ids(result.current.visible)).toEqual(["c"]);
+    act(() => result.current.setFilenumberQuery("abc"));
+    expect(result.current.filenumberQueryValid).toBe(false);
+    expect(ids(result.current.visible)).toEqual([]);
   });
 
-  it("drops a selected file number once the new type has none of it", () => {
+  it("combines the file number search with the type filter", () => {
     const { result } = renderHook(() => useFacets(plots));
-    act(() => result.current.setFilenumbers(["2"]));
-
+    act(() => result.current.setFilenumberQuery("1"));
     act(() => result.current.setTypes(["gr"]));
-
-    expect(result.current.filenumbers).toEqual([]);
     expect(ids(result.current.visible)).toEqual(["c"]);
   });
 
@@ -107,15 +82,12 @@ describe("useFacets", () => {
       initialProps: { list: plots },
     });
     act(() => result.current.setTypes(["gr", "pxrd"]));
-    act(() => result.current.setFilenumbers(["1"]));
 
     rerender({ list: plots.filter((p) => p.data_type !== "gr") });
     expect(result.current.dataTypes).toEqual(["pxrd"]);
-    expect(result.current.filenumbers).toEqual(["1"]);
 
     rerender({ list: [] });
     expect(result.current.dataTypes).toEqual([]);
-    expect(result.current.filenumbers).toEqual([]);
   });
 
   it("leaves the selection alone while it is all still offered", () => {
@@ -139,13 +111,13 @@ describe("useFacets", () => {
   it("resets both filters", () => {
     const { result } = renderHook(() => useFacets(plots));
     act(() => result.current.setTypes(["pxrd"]));
-    act(() => result.current.setFilenumbers(["2"]));
+    act(() => result.current.setFilenumberQuery("2"));
     expect(result.current.isActive).toBe(true);
 
     act(() => result.current.reset());
 
     expect(result.current.dataTypes).toEqual([]);
-    expect(result.current.filenumbers).toEqual([]);
+    expect(result.current.filenumberQuery).toBe("");
     expect(result.current.isActive).toBe(false);
     expect(ids(result.current.visible)).toEqual(["a", "b", "c", "d"]);
   });
@@ -188,7 +160,7 @@ describe("useFacets", () => {
 
     it("narrows what the type and file number filters leave, and counts only that", () => {
       const { result } = renderHook(() => useFacets(mixed));
-      act(() => result.current.setFilenumbers(["1"]));
+      act(() => result.current.setFilenumberQuery("1"));
       expect(result.current.statusOptions.find((o) => o.value === "fit")?.count).toBe(1);
 
       act(() => result.current.setStatus("fit"));
