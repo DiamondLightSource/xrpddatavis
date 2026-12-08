@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
-  Checkbox,
   Divider,
-  FormControlLabel,
   Snackbar,
   Stack,
   Typography,
@@ -272,6 +270,8 @@ export default function App() {
               canClearServer={plots.length > 0}
               selectedCount={selectedSummaries.length}
               onDeleteSelected={() => setConfirmDeleteSelected(true)}
+              autoPlotLatest={autoPlotLatest}
+              onAutoPlotLatestChange={handleAutoPlotChange}
             />
             <Facets
               typeOptions={facets.typeOptions}
@@ -283,18 +283,6 @@ export default function App() {
               statusOptions={facets.statusOptions}
               status={facets.status}
               onStatusChange={facets.setStatus}
-            />
-            <FormControlLabel
-              sx={{ ml: -0.5 }}
-              control={
-                <Checkbox
-                  size="small"
-                  sx={{ p: 0.5 }}
-                  checked={autoPlotLatest}
-                  onChange={(e) => handleAutoPlotChange(e.target.checked)}
-                />
-              }
-              label={<Typography variant="body2">Auto-plot latest</Typography>}
             />
           </Stack>
 

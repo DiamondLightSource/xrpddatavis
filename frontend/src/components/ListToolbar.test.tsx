@@ -13,6 +13,8 @@ function setup(overrides: Partial<React.ComponentProps<typeof ListToolbar>> = {}
     canClearServer: true,
     selectedCount: 0,
     onDeleteSelected: vi.fn(),
+    autoPlotLatest: false,
+    onAutoPlotLatestChange: vi.fn(),
     ...overrides,
   };
   renderWithTheme(<ListToolbar {...props} />);
@@ -63,5 +65,21 @@ describe("ListToolbar", () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
     expect(screen.getByRole("menuitem", { name: /Remove selected plots/ })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("toggles auto-plot latest from the menu, leaving the menu open", async () => {
+    const props = setup();
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    const item = screen.getByRole("menuitemcheckbox", { name: "Auto-plot latest" });
+    expect(item).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(item);
+    expect(props.onAutoPlotLatestChange).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("shows auto-plot latest ticked when it is on", async () => {
+    setup({ autoPlotLatest: true });
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Auto-plot latest" })).toHaveAttribute("aria-checked", "true");
   });
 });

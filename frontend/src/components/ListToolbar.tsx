@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   Button,
+  Checkbox,
+  Divider,
   IconButton,
   InputAdornment,
   ListItemIcon,
@@ -22,6 +24,8 @@ interface ListToolbarProps {
   canClearServer: boolean;
   selectedCount: number;
   onDeleteSelected: () => void;
+  autoPlotLatest: boolean;
+  onAutoPlotLatestChange: (on: boolean) => void;
 }
 
 /** Search plus the list-level actions. Upload is the one routine action and
@@ -35,6 +39,8 @@ export function ListToolbar({
   canClearServer,
   selectedCount,
   onDeleteSelected,
+  autoPlotLatest,
+  onAutoPlotLatestChange,
 }: ListToolbarProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
@@ -92,6 +98,25 @@ export function ListToolbar({
         </IconButton>
       </Tooltip>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={close}>
+        {/* a setting rather than an action, so the menu stays open to show it ticked */}
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={autoPlotLatest}
+          onClick={() => onAutoPlotLatestChange(!autoPlotLatest)}
+        >
+          <ListItemIcon>
+            <Checkbox
+              size="small"
+              checked={autoPlotLatest}
+              tabIndex={-1}
+              disableRipple
+              sx={{ p: 0 }}
+              slotProps={{ input: { "aria-hidden": true } }}
+            />
+          </ListItemIcon>
+          <ListItemText>Auto-plot latest</ListItemText>
+        </MenuItem>
+        <Divider />
         <MenuItem
           disabled={selectedCount === 0}
           onClick={() => {
