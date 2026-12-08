@@ -127,8 +127,24 @@ def build(frontend_dir: Path, install: bool):
 # examples/ only exists in a source checkout (it isn't shipped in the wheel)
 DEFAULT_DEMO_SCRIPT = Path(__file__).resolve().parents[2] / "examples" / "feed_demo.py"
 
+# what each beamline's demo posts: how many scans, which data types per scan
+# (None = every type the demo script knows), and points per curve
+DEMO_PRESETS: dict[str, dict] = {
+    # total scattering: one PDFgetX3 job per scan - pxrd, I(Q), S(Q), F(Q), G(r)
+    "i15-1": {"count": 3, "data_types": None, "points": 1500},
+    # high-resolution powder diffraction: many long pxrd patterns
+    "i11": {"count": 20, "data_types": ["pxrd"], "points": 20000},
+}
+
 
 @main.command(name="plot_demo")
+@click.option(
+    "--beamline",
+    type=click.Choice(list(DEMO_PRESETS)),
+    default="i15-1",
+    show_default=True,
+    help="Which beamline's kind of data to post",
+)
 @click.option(
     "--demo-script",
     type=click.Path(path_type=Path, dir_okay=False),
@@ -137,7 +153,7 @@ DEFAULT_DEMO_SCRIPT = Path(__file__).resolve().parents[2] / "examples" / "feed_d
     help="Path to the demo feed script",
 )
 @click.pass_context
-def plot_demo(ctx: click.Context, demo_script: Path):
+def plot_demo(ctx: click.Context, beamline: str, demo_script: Path):
     """Post made-up demo scans (examples/feed_demo.py) to a running server."""
 
     import runpy
@@ -153,12 +169,13 @@ def plot_demo(ctx: click.Context, demo_script: Path):
     host = "localhost" if config.server.host == "0.0.0.0" else config.server.host
     url = f"http://{host}:{config.server.port}"
 
+    preset = DEMO_PRESETS[beamline]
     demo = runpy.run_path(str(demo_script))
     demo["post_scans"](
         url=url,
-        count=3,
-        data_types=demo["DATA_TYPES"],
-        points=1500,
+        count=preset["count"],
+        data_types=preset["data_types"] or demo["DATA_TYPES"],
+        points=preset["points"],
         start_filenumber=1,
         instrument_session="cm12345-1",
         interval=0.0,

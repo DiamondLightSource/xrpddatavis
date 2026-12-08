@@ -1,5 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useColorScheme } from "@mui/material/styles";
+import { ThemeProvider } from "@diamondlightsource/sci-react-ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { ChartOptions } from "../chartBuilder";
@@ -17,12 +19,25 @@ const OPTIONS: ChartOptions = {
   normalise: false,
 };
 
+// jsdom can't resolve CSS variables, so stand in for the browser: a theme
+// colour resolves to something different in each colour scheme
+vi.mock("../resolveColour", () => ({
+  resolveColour: (value: string) => `${value}@${document.documentElement.getAttribute("data-mode") ?? "light"}`,
+}));
+
 const plotly = { react: vi.fn(), purge: vi.fn(), relayout: vi.fn(), Plots: { resize: vi.fn() } };
 
 beforeEach(() => {
+  document.documentElement.removeAttribute("data-mode");
   [plotly.react, plotly.purge, plotly.relayout].forEach((fn) => fn.mockReset());
   vi.stubGlobal("Plotly", plotly);
 });
+
+let setColourScheme: (mode: "light" | "dark") => void = () => {};
+function GrabColourScheme() {
+  setColourScheme = useColorScheme().setMode as typeof setColourScheme;
+  return null;
+}
 
 function setup(overrides: Partial<React.ComponentProps<typeof ChartPanel>> = {}) {
   const props = {
@@ -34,8 +49,19 @@ function setup(overrides: Partial<React.ComponentProps<typeof ChartPanel>> = {})
     onOptionsChange: vi.fn(),
     ...overrides,
   };
-  renderWithTheme(<ChartPanel {...props} />);
-  return props;
+  const view = renderWithTheme(
+    <>
+      <GrabColourScheme />
+      <ChartPanel {...props} />
+    </>,
+  );
+  return { ...props, rerender: (next: Partial<typeof props>) =>
+    view.rerender(
+      <ThemeProvider>
+        <GrabColourScheme />
+        <ChartPanel {...props} {...next} />
+      </ThemeProvider>,
+    ) };
 }
 
 describe("ChartPanel", () => {
@@ -103,5 +129,34 @@ describe("ChartPanel", () => {
       document.documentElement.setAttribute("data-mode", "dark");
     });
     await waitFor(() => expect(plotly.react.mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  it("redraws once per colour scheme switch, with the new colours", async () => {
+    vi.spyOn(api, "plot").mockResolvedValue(plotData("a"));
+    setup({ selectedSummaries: [summary("a")] });
+    await waitFor(() => expect(plotly.react).toHaveBeenCalled());
+
+    for (const mode of ["dark", "light"] as const) {
+      plotly.react.mockClear();
+      await act(async () => {
+        setColourScheme(mode);
+        document.documentElement.setAttribute("data-mode", mode);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(plotly.react).toHaveBeenCalledTimes(1);
+      const layout = plotly.react.mock.calls[0][2] as { paper_bgcolor: string };
+      expect(layout.paper_bgcolor).toMatch(new RegExp(`@${mode}$`));
+    }
+  });
+
+  it("does not redraw when a render changes nothing it draws", async () => {
+    vi.spyOn(api, "plot").mockResolvedValue(plotData("a"));
+    const selectedSummaries = [summary("a")];
+    const { rerender } = setup({ selectedSummaries });
+    await waitFor(() => expect(plotly.react).toHaveBeenCalled());
+    plotly.react.mockClear();
+
+    rerender({ selectedSummaries, hasAnyPlots: true });
+    expect(plotly.react).not.toHaveBeenCalled();
   });
 });

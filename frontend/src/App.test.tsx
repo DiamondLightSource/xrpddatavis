@@ -275,9 +275,11 @@ describe("App", () => {
 
   it("auto-plots the newest plot as it arrives when switched on", async () => {
     await renderApp();
-    const auto = screen.getByRole("checkbox", { name: "Auto-plot latest" });
+    await userEvent.click(screen.getByRole("button", { name: "More list actions" }));
+    const auto = screen.getByRole("menuitemcheckbox", { name: "Auto-plot latest" });
     await userEvent.click(auto);
-    expect(auto).toBeChecked();
+    expect(auto).toHaveAttribute("aria-checked", "true");
+    await userEvent.keyboard("{Escape}");
 
     vi.mocked(api.liveplots).mockResolvedValue({
       plots: [...plots, summary("c", { name: "Gamma", created_at: "2026-01-01T00:10:00Z" })],

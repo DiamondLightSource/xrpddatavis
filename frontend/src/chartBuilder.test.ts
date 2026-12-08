@@ -31,6 +31,7 @@ interface Trace {
   y: number[];
   xaxis?: string;
   line: { color: string; dash: string };
+  type: string;
   error_y?: { array: number[] };
 }
 
@@ -96,7 +97,6 @@ function build(entries: ReturnType<typeof entry>[], mode: "overlay" | "offset" |
     (id) => byId.get(id),
     mode,
     options,
-    "light",
     THEME,
   );
   return { ...result, traces: result.traces as unknown as Trace[] };
@@ -109,13 +109,26 @@ describe("buildChart", () => {
     const trace = traces[0];
     expect(trace.name).toBe("a");
     expect(trace.mode).toBe("lines");
-    expect(trace.line.color).toBe(PALETTE.light[2]);
+    expect(trace.line.color).toBe(PALETTE[2]);
     expect(trace.error_y?.array).toEqual([1, 1, 1]);
+  });
+
+  it("draws large traces with WebGL, error bars included, and small ones as SVG", () => {
+    const n = 5000;
+    const big = dataPlot({
+      x: Array.from({ length: n }, (_, i) => i),
+      y: Array.from({ length: n }, (_, i) => i),
+      e: Array.from({ length: n }, () => 1),
+    });
+    const { traces } = build([entry("big", big), entry("small", dataPlot())], "overlay");
+    expect(traces[0].type).toBe("scattergl");
+    expect(traces[0].error_y?.array).toHaveLength(n);
+    expect(traces[1].type).toBe("scatter");
   });
 
   it("skips summaries with no data loaded yet", () => {
     const { summary } = entry("missing", dataPlot());
-    const result = buildChart([summary], () => undefined, "overlay", OPTIONS, "light", THEME);
+    const result = buildChart([summary], () => undefined, "overlay", OPTIONS, THEME);
     expect(result.traces).toHaveLength(0);
   });
 

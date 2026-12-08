@@ -21,7 +21,6 @@ import { ICON_SM, ICON_XS } from "../iconSizes";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { seriesColour } from "../palette";
 import { groupByFilenumber } from "../groupPlots";
-import { useColorScheme } from "@mui/material/styles";
 
 const FIRST_LINE = 28;
 
@@ -351,8 +350,6 @@ export function PlotList({
   ttlSeconds,
   emptyMessage,
 }: PlotListProps) {
-  const { colorScheme } = useColorScheme();
-  const colourMode = colorScheme === "dark" ? "dark" : "light";
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [menu, setMenu] = useState<{ anchor: HTMLElement; plot: PlotSummary } | null>(null);
@@ -435,7 +432,7 @@ export function PlotList({
       plot={plot}
       isSelected={selectedSet.has(plot.id)}
       ttlSeconds={ttlSeconds}
-      colour={seriesColour(plot.colour_index, colourMode)}
+      colour={seriesColour(plot.colour_index)}
       editing={editingId === plot.id}
       draftName={draftName}
       menuOpen={menu?.plot.id === plot.id}
@@ -567,7 +564,7 @@ export function PlotList({
                   plots={entry.plots}
                   selectedCount={selectedCount}
                   expanded={isOpen}
-                  colourOf={(p) => seriesColour(p.colour_index, colourMode)}
+                  colourOf={(p) => seriesColour(p.colour_index)}
                   onToggle={() => {
                     setEditingId(null);
                     if (selectedCount === ids.length) onDeselectAll(ids);
