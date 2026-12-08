@@ -77,7 +77,7 @@ function quantile(values: number[], q: number): number {
  *   percentile of |diff|) to clear the obs curve, rather than a fixed amount.
  * A large misfit spike at a strong peak may still overlap the obs curve,
  * which is preferable to shrinking everything else to fit it. */
-function fitRowBaselines(mainY: number[], diffY: number[] | undefined, showDiff: boolean) {
+function computeFitRowBaselines(mainY: number[], diffY: number[] | undefined, showDiff: boolean) {
   const obsMin = Math.min(...mainY);
   const robustSpan = quantile(mainY, 0.99) - obsMin || Math.max(...mainY) - obsMin || 1;
   const pad = 0.06 * robustSpan;
@@ -87,10 +87,32 @@ function fitRowBaselines(mainY: number[], diffY: number[] | undefined, showDiff:
   return { diffBase, markerBase };
 }
 
+type Baselines = ReturnType<typeof computeFitRowBaselines>;
+
+// The percentiles above sort every point of the curve, which is costly for
+// long patterns, so the result is kept per plot payload - a new version of a
+// plot arrives as a new object, so stale entries can't be returned (and are
+// garbage-collected with the old payload).
+const baselineCache = new WeakMap<object, Map<string, Baselines>>();
+
+function fitRowBaselines(item: Prepared, options: ChartOptions): Baselines {
+  const key = `${options.normalise}|${options.diff}`;
+  let byOptions = baselineCache.get(item.plot.data);
+  if (!byOptions) {
+    byOptions = new Map();
+    baselineCache.set(item.plot.data, byOptions);
+  }
+  let baselines = byOptions.get(key);
+  if (!baselines) {
+    baselines = computeFitRowBaselines(item.mainY, item.diffY, options.diff);
+    byOptions.set(key, baselines);
+  }
+  return baselines;
+}
+
 function prepare(
   summaries: PlotSummary[],
   getData: (id: string) => PlotData | undefined,
-  mode: "light" | "dark",
   options: ChartOptions,
 ): Prepared[] {
   const seenSlot = new Map<number, number>();
@@ -110,7 +132,7 @@ function prepare(
     const item: Prepared = {
       summary,
       plot,
-      colour: seriesColour(slot, mode),
+      colour: seriesColour(slot),
       dash: DASHES[repeat % DASHES.length],
       mainY: main.y,
       mainE: main.e,
@@ -145,7 +167,6 @@ export function buildChart(
   getData: (id: string) => PlotData | undefined,
   mode: LayoutMode,
   options: ChartOptions,
-  colourScheme: "light" | "dark",
   themeColours: {
     border: string;
     borderStrong: string;
@@ -156,7 +177,7 @@ export function buildChart(
     fontFamily: string;
   },
 ): { traces: Data[]; layout: Partial<Layout>; prepared: Prepared[] } {
-  const prepared = prepare(summaries, getData, colourScheme, options);
+  const prepared = prepare(summaries, getData, options);
 
   // vertical offset per trace, so a stack of similar patterns is readable
   let step = 0;
@@ -217,8 +238,12 @@ export function buildChart(
     traces.push(trace);
 
     // rows for diff and markers sit just below the lowest point of the obs
-    // curve - a classic Rietveld-style difference plot
-    const { diffBase, markerBase } = fitRowBaselines(item.mainY, item.diffY, options.diff);
+    // curve - a classic Rietveld-style difference plot; only worked out
+    // when one of those rows is actually drawn
+    const showDiff = options.diff && item.diffY !== undefined;
+    const showMarkers = options.markers && item.markerX !== undefined;
+    const { diffBase, markerBase } =
+      showDiff || showMarkers ? fitRowBaselines(item, options) : { diffBase: 0, markerBase: 0 };
 
     if (options.calc && item.calcY) {
       traces.push({
@@ -249,7 +274,7 @@ export function buildChart(
       });
     }
 
-    if (options.diff && item.diffY) {
+    if (showDiff && item.diffY) {
       traces.push({
         type: glyph,
         mode: "lines",
@@ -265,7 +290,7 @@ export function buildChart(
       });
     }
 
-    if (options.markers && item.markerX) {
+    if (showMarkers && item.markerX) {
       traces.push({
         type: "scatter",
         mode: "markers",

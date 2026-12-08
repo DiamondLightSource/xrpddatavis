@@ -10,11 +10,13 @@ interface CacheEntry {
 /**
  * Fetches and caches the full arrays for whichever summaries are requested,
  * re-fetching only when the server says a plot's version changed. Entries
- * for plots no longer in `summaries` are dropped.
+ * for plots no longer in `summaries` are dropped. `version` changes each
+ * time newly fetched data lands, since `get` itself keeps one identity.
  */
 export function usePlotDataCache(summaries: PlotSummary[]) {
   const cacheRef = useRef(new Map<string, CacheEntry>());
-  const [, setTick] = useState(0);
+  // bumped whenever fetched data lands, so callers can memoise on it
+  const [version, setVersion] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const inFlight = useRef(new Set<string>());
 
@@ -44,10 +46,10 @@ export function usePlotDataCache(summaries: PlotSummary[]) {
           inFlight.current.delete(summary.id);
         }
       }),
-    ).then(() => setTick((t) => t + 1));
+    ).then(() => setVersion((v) => v + 1));
   }, [summaries]);
 
   const get = useCallback((id: string): PlotData | undefined => cacheRef.current.get(id)?.plot, []);
 
-  return { get, loadError };
+  return { get, loadError, version };
 }

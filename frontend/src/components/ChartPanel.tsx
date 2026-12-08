@@ -76,9 +76,8 @@ export function ChartPanel({
 }: ChartPanelProps) {
   const theme = useTheme();
   const { colorScheme } = useColorScheme();
-  const colourMode = colorScheme === "dark" ? "dark" : "light";
   const chartRef = useRef<PlotlyChartHandle>(null);
-  const { get: getPlotData, loadError } = usePlotDataCache(selectedSummaries);
+  const { get: getPlotData, loadError, version: dataVersion } = usePlotDataCache(selectedSummaries);
 
   const rawColours = useMemo(
     () => ({
@@ -109,24 +108,29 @@ export function ChartPanel({
 
   // The data-mode attribute flips after React renders the new colour scheme, so
   // re-resolve when it changes instead of trusting the render that saw it.
+  // Only a real change of colour is stored: each new object would rebuild the
+  // chart and send it to Plotly again, and a theme switch passes through here
+  // more than once.
   useEffect(() => {
-    setThemeColours(resolveAll());
-    const observer = new MutationObserver(() => setThemeColours(resolveAll()));
+    const update = () =>
+      setThemeColours((prev) => {
+        const next = resolveAll();
+        return (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === prev[k]) ? prev : next;
+      });
+    update();
+    const observer = new MutationObserver(update);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
     return () => observer.disconnect();
   }, [resolveAll, colorScheme]);
 
-  // Not memoized: `getPlotData` reads from a ref-backed cache that fills in
-  // asynchronously (usePlotDataCache), so its *identity* never changes even
-  // though what it returns does - memoizing on that identity would miss
-  // every arrival of freshly-fetched plot data.
-  const { traces, layout, prepared } = buildChart(
-    selectedSummaries,
-    getPlotData,
-    mode,
-    options,
-    colourMode,
-    themeColours,
+  // Memoised so a render that changes none of these (e.g. the theme switch
+  // itself, before its colours are resolved above) hands Plotly the same
+  // traces and layout and skips a redraw. `getPlotData` keeps one identity
+  // while its cache fills, so `dataVersion` stands in for its contents.
+  const { traces, layout, prepared } = useMemo(
+    () => buildChart(selectedSummaries, getPlotData, mode, options, themeColours),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedSummaries, getPlotData, dataVersion, mode, options, themeColours],
   );
 
   const drawable = prepared.length > 0;
