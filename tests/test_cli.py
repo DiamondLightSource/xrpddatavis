@@ -131,7 +131,9 @@ def test_plot_demo_default_script_is_source_checkout():
     assert DEFAULT_DEMO_SCRIPT.is_file()
 
 
-def test_plot_demo_posts_scans_to_configured_server(tmp_path, monkeypatch):
+@pytest.fixture
+def demo_calls(tmp_path, monkeypatch) -> tuple[Path, list[dict]]:
+    """Stand in for the demo script: record what post_scans is asked to send."""
     import runpy
 
     script = tmp_path / "demo.py"
@@ -141,12 +143,16 @@ def test_plot_demo_posts_scans_to_configured_server(tmp_path, monkeypatch):
         runpy,
         "run_path",
         lambda path: {
-            "DATA_TYPES": ["pxrd"],
+            "DATA_TYPES": ["pxrd", "gr"],
             "post_scans": lambda **kw: calls.append(kw),
         },
     )
     monkeypatch.delenv("CONFIG_PATH", raising=False)
+    return script, calls
 
+
+def test_plot_demo_posts_i15_1_scans_to_configured_server(demo_calls):
+    script, calls = demo_calls
     result = CliRunner().invoke(
         main, ["--port", "9001", "plot_demo", "--demo-script", str(script)]
     )
@@ -154,7 +160,19 @@ def test_plot_demo_posts_scans_to_configured_server(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert len(calls) == 1
     assert calls[0]["url"] == "http://localhost:9001"
+    assert calls[0]["data_types"] == ["pxrd", "gr"]
+    assert (calls[0]["count"], calls[0]["points"]) == (3, 1500)
+
+
+def test_plot_demo_i11_posts_long_pxrd_patterns(demo_calls):
+    script, calls = demo_calls
+    result = CliRunner().invoke(
+        main, ["plot_demo", "--beamline", "i11", "--demo-script", str(script)]
+    )
+
+    assert result.exit_code == 0, result.output
     assert calls[0]["data_types"] == ["pxrd"]
+    assert (calls[0]["count"], calls[0]["points"]) == (20, 20000)
 
 
 def test_plot_demo_missing_script(tmp_path):

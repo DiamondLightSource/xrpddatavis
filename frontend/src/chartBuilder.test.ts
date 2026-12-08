@@ -31,6 +31,7 @@ interface Trace {
   y: number[];
   xaxis?: string;
   line: { color: string; dash: string };
+  type: string;
   error_y?: { array: number[] };
 }
 
@@ -111,6 +112,19 @@ describe("buildChart", () => {
     expect(trace.mode).toBe("lines");
     expect(trace.line.color).toBe(PALETTE.light[2]);
     expect(trace.error_y?.array).toEqual([1, 1, 1]);
+  });
+
+  it("draws large traces with WebGL, error bars included, and small ones as SVG", () => {
+    const n = 5000;
+    const big = dataPlot({
+      x: Array.from({ length: n }, (_, i) => i),
+      y: Array.from({ length: n }, (_, i) => i),
+      e: Array.from({ length: n }, () => 1),
+    });
+    const { traces } = build([entry("big", big), entry("small", dataPlot())], "overlay");
+    expect(traces[0].type).toBe("scattergl");
+    expect(traces[0].error_y?.array).toHaveLength(n);
+    expect(traces[1].type).toBe("scatter");
   });
 
   it("skips summaries with no data loaded yet", () => {

@@ -133,10 +133,11 @@ function prepare(
   return prepared;
 }
 
-function glyphType(pointCount: number, hasErrors: boolean): "scatter" | "scattergl" {
-  // WebGL for big traces; SVG below that and whenever error bars are on,
-  // which scattergl does not draw
-  return pointCount > 4000 && !hasErrors ? "scattergl" : "scatter";
+function glyphType(pointCount: number): "scatter" | "scattergl" {
+  // WebGL for big traces, error bars included (scattergl draws error_y) -
+  // as SVG, every error bar is its own DOM element, which makes large
+  // traces slow to redraw; SVG below that, where it looks crisper
+  return pointCount > 4000 ? "scattergl" : "scatter";
 }
 
 export function buildChart(
@@ -185,7 +186,7 @@ export function buildChart(
 
     const axes = mode === "grid" ? { xaxis: `x${index + 1}`, yaxis: `y${index + 1}` } : {};
     const withErrors = options.errors && item.mainE !== null;
-    const glyph = glyphType(item.plot.data.x.length, withErrors);
+    const glyph = glyphType(item.plot.data.x.length);
     const legendgroup = item.summary.id;
 
     const trace: Data = {
